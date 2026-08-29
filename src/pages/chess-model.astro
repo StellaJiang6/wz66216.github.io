@@ -1,0 +1,141 @@
+/- A small, executable Lean 4 model of a mate-in-one position. -/
+
+namespace ChessMate
+
+inductive Color where
+  | white
+  | black
+  deriving DecidableEq, Repr
+
+inductive PieceType where
+  | king
+  | rook
+  | queen
+  deriving DecidableEq, Repr
+
+structure Square where
+  file : Nat
+  rank : Nat
+  deriving DecidableEq, Repr
+
+structure Piece where
+  color : Color
+  kind : PieceType
+  deriving DecidableEq, Repr
+
+abbrev Position := List (Square × Piece)
+
+def sq (file rank : Nat) : Square := ⟨file, rank⟩
+
+def f7 := sq 6 7
+def g6 := sq 7 6
+def g8 := sq 7 8
+def h8 := sq 8 8
+def h7 := sq 8 7
+def g7 := sq 7 7
+
+def whiteKing : Piece := ⟨.white, .king⟩
+def whiteRook : Piece := ⟨.white, .rook⟩
+def whiteQueen : Piece := ⟨.white, .queen⟩
+def blackKing : Piece := ⟨.black, .king⟩
+
+def ltB (a b : Nat) : Bool := decide (a < b)
+def leB (a b : Nat) : Bool := decide (a ≤ b)
+
+def distance (a b : Nat) : Nat :=
+  if a < b then b - a else a - b
+
+def strictlyBetween (a b x : Nat) : Bool :=
+  (ltB a x && ltB x b) || (ltB b x && ltB x a)
+
+def onSegment (origin destination midpoint : Square) : Bool :=
+  let sameFile :=
+    origin.file == destination.file &&
+    midpoint.file == origin.file &&
+    strictlyBetween origin.rank destination.rank midpoint.rank
+  let sameRank :=
+    origin.rank == destination.rank &&
+    midpoint.rank == origin.rank &&
+    strictlyBetween origin.file destination.file midpoint.file
+  let diagonal :=
+    distance origin.file destination.file == distance origin.rank destination.rank &&
+    distance origin.file midpoint.file == distance origin.rank midpoint.rank &&
+    strictlyBetween origin.file destination.file midpoint.file &&
+    strictlyBetween origin.rank destination.rank midpoint.rank
+  sameFile || sameRank || diagonal
+
+def clearPath (p : Position) (origin destination : Square) : Bool :=
+  !p.any fun entry =>
+    entry.1 != origin &&
+    entry.1 != destination &&
+    onSegment origin destination entry.1
+
+def rookShape (origin destination : Square) : Bool :=
+  (origin.file == destination.file || origin.rank == destination.rank) &&
+  origin != destination
+
+def bishopShape (origin destination : Square) : Bool :=
+  distance origin.file destination.file ==
+    distance origin.rank destination.rank &&
+  origin != destination
+
+def kingShape (origin destination : Square) : Bool :=
+  leB (distance origin.file destination.file) 1 &&
+  leB (distance origin.rank destination.rank) 1 &&
+  origin != destination
+
+def attacks (p : Position) (origin : Square) (piece : Piece)
+    (target : Square) : Bool :=
+  match piece.kind with
+  | .king => kingShape origin target
+  | .rook => rookShape origin target && clearPath p origin target
+  | .queen =>
+      (rookShape origin target || bishopShape origin target) &&
+      clearPath p origin target
+
+def attackedBy (p : Position) (color : Color) (target : Square) : Bool :=
+  p.any fun entry =>
+    entry.2.color == color &&
+    attacks p entry.1 entry.2 target
+
+def removeAt (p : Position) (s : Square) : Position :=
+  p.filter fun entry => entry.1 != s
+
+def rookLikeMove (p : Position) (origin destination : Square) : Bool :=
+  rookShape origin destination &&
+  clearPath p origin destination
+
+def blackReplySquares : List Square := [h7, g7, g8]
+
+def blackCanEscape (p : Position) : Bool :=
+  blackReplySquares.any fun destination =>
+    !attackedBy (removeAt p destination) .white destination
+
+def Checkmate (p : Position) : Prop :=
+  attackedBy p .white h8 = true ∧
+  blackCanEscape p = false
+
+def initialPosition : Position :=
+  [(f7, whiteKing), (g6, whiteQueen), (h8, blackKing)]
+
+def finalPosition : Position :=
+  [(f7, whiteKing), (g8, whiteQueen), (h8, blackKing)]
+
+theorem queen_move_is_clear :
+    rookLikeMove initialPosition g6 g8 = true := by
+  decide
+
+theorem mate_in_one : Checkmate finalPosition := by
+  decide
+
+def rookAttempt : Position :=
+  [(f7, whiteKing), (g8, whiteRook), (h8, blackKing)]
+
+theorem rook_attempt_is_not_mate : ¬ Checkmate rookAttempt := by
+  decide
+
+#eval rookLikeMove initialPosition g6 g8
+#eval attackedBy finalPosition .white h8
+#eval blackCanEscape finalPosition
+
+end ChessMate
